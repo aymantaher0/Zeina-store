@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-label="ME mark (reverse)">
+  <title>ME Mark — Reverse (white background, blue mark)</title>
+  <rect width="1000" height="1000" fill="#FFFFFF"/>
+  <g fill="none" stroke="#1AA7E5" stroke-width="95" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 200 660 L 200 290 L 350 510 L 500 290 L 500 660"/>
+    <path d="M 610 290 L 610 660"/>
+    <path d="M 610 290 L 810 290"/>
+    <path d="M 610 475 L 760 475"/>
+    <path d="M 610 660 L 810 660"/>
+    <path d="M 245 750 Q 500 905 755 750"/>
+  </g>
+</svg>

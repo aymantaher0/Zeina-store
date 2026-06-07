@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-label="me logo (lowercase)">
+  <title>me Logo — Lowercase</title>
+
+  <!-- Sky-blue background, matching the reference palette -->
+  <rect width="1000" height="1000" fill="#1AA7E5"/>
+
+  <!--
+       Lowercase "me" — same chunky, rounded family as the uppercase version,
+       but the letters sit at x-height (shorter, like the "tm" reference).
+  -->
+
+  <!--
+       Letter m: two arches + three vertical legs.
+       x-height: y 360 (top of arches) → 660 (baseline).
+  -->
+  <path d="M 165 660 L 165 420 Q 165 360 235 360 L 295 360 Q 365 360 365 420 L 365 660
+           M 365 660 L 365 420 Q 365 360 435 360 L 495 360 Q 565 360 565 420 L 565 660"
+        fill="none" stroke="#FFFFFF" stroke-width="95"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!--
+       Letter e: a 3/4 circle that opens WIDE on the right + a horizontal bar
+       that crosses the middle and exits through the opening. This reads as
+       a friendly, chunky lowercase e.
+  -->
+  <!-- 3/4 circle, opening from y=405 (top-right) to y=615 (bottom-right) -->
+  <path d="M 920 405 A 150 150 0 1 0 920 615"
+        fill="none" stroke="#FFFFFF" stroke-width="95"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Horizontal crossbar at mid-height, extending out to the right edge -->
+  <path d="M 760 510 L 945 510"
+        fill="none" stroke="#FFFFFF" stroke-width="80"
+        stroke-linecap="round"/>
+
+  <!--
+       Smile curve: gentle, shallow arc, same friendly cue as the reference.
+  -->
+  <path d="M 220 745 Q 500 905 780 745"
+        fill="none" stroke="#FFFFFF" stroke-width="95"
+        stroke-linecap="round"/>
+
+</svg>

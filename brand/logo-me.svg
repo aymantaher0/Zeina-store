@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-label="ME logo">
+  <title>ME Logo</title>
+
+  <!-- Sky-blue background, matching the reference palette -->
+  <rect width="1000" height="1000" fill="#1AA7E5"/>
+
+  <!--
+       Letterforms are stroked paths with round caps & joins.
+       Uniform stroke width keeps the mark as chunky and friendly
+       as the reference "tm" mark. White on blue.
+  -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="95" stroke-linecap="round" stroke-linejoin="round">
+
+    <!-- Letter M: two outer verticals + soft V meeting at the baseline -->
+    <path d="M 200 660 L 200 290 L 350 510 L 500 290 L 500 660"/>
+
+    <!-- Letter E: vertical spine + three arms (top / middle / bottom) -->
+    <path d="M 610 290 L 610 660"/>
+    <path d="M 610 290 L 810 290"/>
+    <path d="M 610 475 L 760 475"/>
+    <path d="M 610 660 L 810 660"/>
+
+    <!-- Smile curve: gentle, shallow arc, soft like the reference -->
+    <path d="M 245 750 Q 500 905 755 750"/>
+
+  </g>
+</svg>

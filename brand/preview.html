@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ME — Brand Identity Overview</title>
+<style>
+  :root {
+    --brand-sky: #1AA7E5;
+    --brand-ink: #FFFFFF;
+    --brand-paper: #FFFFFF;
+    --ink-900: #0B2A3A;
+    --ink-500: #4A6473;
+    --line: #E5ECF1;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+    background: #F4F8FB;
+    color: var(--ink-900);
+    padding: 56px 40px 64px;
+  }
+  h1 { font-size: 38px; letter-spacing: -0.5px; margin: 0 0 6px; font-weight: 700; }
+  h2 { font-size: 18px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-500); margin: 40px 0 14px; font-weight: 600; }
+  .lede { color: var(--ink-500); font-size: 16px; margin: 0 0 12px; max-width: 720px; line-height: 1.55; }
+  .row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-bottom: 24px; }
+  .card { border-radius: 22px; overflow: hidden; box-shadow: 0 1px 0 rgba(15, 35, 50, 0.04), 0 18px 40px -22px rgba(15, 35, 50, 0.18); }
+  .swatch { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+  .swatch img { width: 78%; height: 78%; object-fit: contain; display: block; }
+  .label { padding: 18px 22px 22px; background: #fff; border-top: 1px solid var(--line); }
+  .label h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+  .label p  { margin: 0; font-size: 13px; color: var(--ink-500); line-height: 1.5; }
+  .swatch.dark { background: #0B2A3A; }
+  .swatch.paper { background: #FFFFFF; }
+  .tokens { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .token { background: #fff; border-radius: 16px; padding: 18px 20px; border: 1px solid var(--line); }
+  .token .chip { width: 100%; height: 64px; border-radius: 10px; margin-bottom: 14px; border: 1px solid rgba(0,0,0,0.04); }
+  .token .name { font-size: 12px; color: var(--ink-500); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .token .hex  { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; font-weight: 600; }
+  .foot { color: var(--ink-500); font-size: 12px; margin-top: 32px; }
+</style>
+</head>
+<body>
+  <h1>ME — Brand Identity</h1>
+  <p class="lede">A friendly, modern mark — chunky rounded letters, a soft smile, sky-blue ground. Two letter cases (ME uppercase, me lowercase), each with four variants covering every surface.</p>
+
+  <h2>Uppercase — ME</h2>
+  <div class="row">
+    <div class="card">
+      <div class="swatch" style="background: var(--brand-sky);">
+        <img src="logo-me.png" alt="ME primary" />
+      </div>
+      <div class="label">
+        <h3>Primary</h3>
+        <p>White mark on brand sky-blue. Hero, splash, social avatars.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="swatch paper">
+        <img src="logo-me-reverse.png" alt="ME reverse" />
+      </div>
+      <div class="label">
+        <h3>Reverse</h3>
+        <p>Blue mark on white. Print, invoices, light-mode docs.</p>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <div class="swatch" style="background: #F4F8FB;">
+        <img src="logo-me-mono-blue.svg" alt="ME mono blue" />
+      </div>
+      <div class="label">
+        <h3>Mono — Blue</h3>
+        <p>Transparent ground, primary-blue mark. Sits on photography or any light surface.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="swatch dark">
+        <img src="logo-me-mono-white.svg" alt="ME mono white" />
+      </div>
+      <div class="label">
+        <h3>Mono — White</h3>
+        <p>Transparent ground, white mark. Dark hero, video end-cards, dark UI.</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>Lowercase — me</h2>
+  <div class="row">
+    <div class="card">
+      <div class="swatch" style="background: var(--brand-sky);">
+        <img src="logo-me-lowercase.png" alt="me primary" />
+      </div>
+      <div class="label">
+        <h3>Primary</h3>
+        <p>Same sky-blue ground, smaller x-height for a softer, more personal feel.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="swatch paper">
+        <img src="logo-me-lowercase-reverse.png" alt="me reverse" />
+      </div>
+      <div class="label">
+        <h3>Reverse</h3>
+        <p>Blue mark on white. Lighter, friendlier on light surfaces.</p>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <div class="swatch" style="background: #F4F8FB;">
+        <img src="logo-me-lowercase-mono-blue.svg" alt="me mono blue" />
+      </div>
+      <div class="label">
+        <h3>Mono — Blue</h3>
+        <p>Transparent ground, primary-blue. Photography and light surfaces.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="swatch dark">
+        <img src="logo-me-lowercase-mono-white.svg" alt="me mono white" />
+      </div>
+      <div class="label">
+        <h3>Mono — White</h3>
+        <p>Transparent ground, white. Dark hero, video end-cards, dark UI.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="tokens">
+    <div class="token">
+      <div class="chip" style="background: var(--brand-sky);"></div>
+      <div class="name">Brand Sky</div>
+      <div class="hex">#1AA7E5</div>
+    </div>
+    <div class="token">
+      <div class="chip" style="background: #FFFFFF; border:1px solid var(--line);"></div>
+      <div class="name">Brand Ink</div>
+      <div class="hex">#FFFFFF</div>
+    </div>
+    <div class="token">
+      <div class="chip" style="background: #0B2A3A;"></div>
+      <div class="name">Deep Ink (dark surface)</div>
+      <div class="hex">#0B2A3A</div>
+    </div>
+  </div>
+
+  <p class="foot">All marks are vector SVG · scale freely · no gradients, no shadows, no outlines.</p>
+</body>
+</html>
