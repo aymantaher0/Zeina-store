@@ -4,7 +4,9 @@ import { ArrowRight, ChevronLeft, ChevronRight, Leaf, ShieldCheck, Truck } from 
 import { useProducts, useArticles, useCategories, useReviews } from "@/lib/content";
 import { useHomepage, WHY_ICONS, type HeroSlide } from "@/lib/homepage";
 import { useSiteSettings, waLink } from "@/lib/site-settings";
+import { useBundles } from "@/lib/bundles"; // added: bundles section
 import { ProductCard } from "@/components/site/ProductCard";
+import { BundleCard } from "@/components/site/BundleCard"; // added: bundles section
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -29,6 +31,10 @@ function Home() {
   const { content } = useHomepage();
   const { heroSlides, whyCards, cta, sections } = content;
   const featured = products.filter((p) => p.featured);
+  // added: homepage bundle section — shows only the first active bundle, with a
+  // visibility toggle + editable title (both from the durable site settings).
+  const { bundles, showBundles, bundlesTitle } = useBundles();
+  const firstBundle = bundles[0];
 
   return (
     <>
@@ -51,6 +57,25 @@ function Home() {
               className="inline-flex items-center gap-2 text-sm uppercase tracking-[0.22em] text-foreground/80 hover:text-foreground"
             >
               View all products <ArrowRight size={14} />
+            </Link>
+          </div>
+        </Section>
+      )}
+
+      {/* added: bundle section — moved to sit directly after Best Sellers. Hidden
+          entirely (no empty space) when the toggle is off or there is no active
+          bundle. Shows only the first active bundle plus a "See all bundles" link. */}
+      {showBundles && firstBundle && (
+        <Section eyebrow="Bundles" title={bundlesTitle}>
+          <div className="mx-auto max-w-4xl">
+            <BundleCard bundle={firstBundle} />
+          </div>
+          <div className="mt-12 text-center">
+            <Link
+              to="/bundles"
+              className="inline-flex items-center gap-2 text-sm uppercase tracking-[0.22em] text-foreground/80 hover:text-foreground"
+            >
+              See all bundles <ArrowRight size={14} />
             </Link>
           </div>
         </Section>
@@ -301,7 +326,9 @@ function Hero({ slides }: { slides: HeroSlide[] }) {
                   onClick={() => go(i)}
                   aria-label={`Go to slide ${i + 1}`}
                   className={`h-2 rounded-full transition-all ${
-                    i === index ? "w-6 bg-foreground" : "w-2 bg-foreground/30 hover:bg-foreground/50"
+                    i === index
+                      ? "w-6 bg-foreground"
+                      : "w-2 bg-foreground/30 hover:bg-foreground/50"
                   }`}
                 />
               ))}

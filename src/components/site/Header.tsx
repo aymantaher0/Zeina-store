@@ -18,6 +18,7 @@ const nav: NavItem[] = [
   { to: "/shop", label: "Skin Care", search: { cat: "skin" }, exact: false },
   { to: "/shop", label: "Hair Care", search: { cat: "hair" }, exact: false },
   { to: "/shop", label: "Body Care", search: { cat: "body" }, exact: false },
+  { to: "/bundles", label: "Bundles", exact: true }, // added: bundles page
   { to: "/articles", label: "Tips & Articles", exact: false },
   { to: "/contact", label: "Contact", exact: true },
 ];
@@ -39,6 +40,7 @@ function useActiveNav() {
       isArticles: pathname === "/articles" || pathname.startsWith("/articles/"),
       isContact: pathname === "/contact",
       isProduct: pathname.startsWith("/products/"),
+      isBundles: pathname === "/bundles", // added: bundles page
     };
   }, [pathname, search]);
 }
@@ -60,6 +62,8 @@ export function Header() {
         return active.isHair;
       case "Body Care":
         return active.isBody;
+      case "Bundles":
+        return active.isBundles;
       case "Tips & Articles":
         return active.isArticles;
       case "Contact":

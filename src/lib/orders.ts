@@ -8,7 +8,7 @@ import { authToken } from "./supabase/client";
 export { ORDER_STATUSES } from "./orders.types";
 export type { OrderStatus, OrderItem, Order } from "./orders.types";
 
-import type { Order } from "./orders.types";
+import type { Order, OrderStatus, OrderItem } from "./orders.types";
 
 /** Admin: load all orders (newest first). Requires an authenticated session. */
 export async function getOrders(): Promise<Order[]> {

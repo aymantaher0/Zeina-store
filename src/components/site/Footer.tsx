@@ -54,9 +54,6 @@ export function Footer() {
             <li>
               <Link to="/contact">Contact</Link>
             </li>
-            <li>
-              <Link to="/admin">Admin</Link>
-            </li>
           </ul>
         </div>
 
@@ -104,7 +101,18 @@ export function Footer() {
           <span>
             © {new Date().getFullYear()} {settings.siteName}. All rights reserved.
           </span>
-          <span>Crafted with care · Cash on delivery available</span>
+          {/* changed: replaced tagline with designer credit per request */}
+          <span>
+            Design by{" "}
+            <a
+              href="https://www.rwabett.com"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-foreground hover:underline"
+            >
+              Rwabett
+            </a>
+          </span>
         </div>
       </div>
     </footer>

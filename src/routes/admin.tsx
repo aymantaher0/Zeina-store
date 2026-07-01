@@ -19,6 +19,11 @@ import {
   PhoneCall,
   Coins,
   LogOut,
+  Layers,
+  ArrowUp,
+  ArrowDown,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import {
   useContent,
@@ -29,12 +34,8 @@ import {
   type Review,
 } from "@/lib/content";
 import { useSiteSettings, telLink, mailLink, type SiteSettings } from "@/lib/site-settings";
-import {
-  useHomepage,
-  WHY_ICONS,
-  WHY_ICON_NAMES,
-  type HeroSlide,
-} from "@/lib/homepage";
+import { useHomepage, WHY_ICONS, WHY_ICON_NAMES, type HeroSlide } from "@/lib/homepage";
+import { useBundles, type Bundle, type BundleItem } from "@/lib/bundles"; // added: bundles admin
 import {
   getOrders,
   updateOrderStatus,
@@ -44,7 +45,7 @@ import {
   type OrderStatus,
 } from "@/lib/orders";
 import { useCurrency, usePrice, type Currency } from "@/lib/currency";
-import { getSupabase } from "@/lib/supabase/client";
+import { getSupabase, getAccessToken } from "@/lib/supabase/client";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin")({
@@ -66,6 +67,11 @@ function useAdminGuard() {
         const { data } = await getSupabase().auth.getSession();
         const role = (data.session?.user?.app_metadata as { role?: string } | undefined)?.role;
         if (data.session && role === "admin") {
+          // Warm the synchronous token cache before the dashboard renders, so the
+          // first admin save (logo, settings, products, etc.) always has a token.
+          // Without this, sync `authToken()` callers could see null and silently
+          // skip the DB write — the root cause of "admin changes don't persist".
+          await getAccessToken();
           if (active) setAuthed(true);
           return;
         }
@@ -85,6 +91,7 @@ const sections = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "orders", label: "Orders", icon: ShoppingBag },
   { id: "products", label: "Products", icon: Package },
+  { id: "bundles", label: "Bundles", icon: Layers }, // added: bundles admin
   { id: "categories", label: "Categories", icon: Tag },
   { id: "articles", label: "Articles", icon: FileText },
   { id: "reviews", label: "Reviews", icon: Star },
@@ -180,6 +187,7 @@ function Admin() {
         {active === "overview" && <Overview />}
         {active === "orders" && <Orders />}
         {active === "products" && <Products />}
+        {active === "bundles" && <BundlesAdmin />}
         {active === "categories" && <CategoriesAdmin />}
         {active === "articles" && <ArticlesAdmin />}
         {active === "reviews" && <ReviewsAdmin />}
@@ -551,21 +559,22 @@ function Products() {
             className="w-full rounded-full border border-border bg-background py-2 pl-8 pr-4 text-sm"
           />
         </div>
-        {[{ id: "all", label: "All" }, ...categories.map((c) => ({ id: c.id, label: c.label }))].map(
-          (c) => (
-            <button
-              key={c.id}
-              onClick={() => setCatFilter(c.id)}
-              className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-widest ${
-                catFilter === c.id
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border text-foreground/70"
-              }`}
-            >
-              {c.label}
-            </button>
-          ),
-        )}
+        {[
+          { id: "all", label: "All" },
+          ...categories.map((c) => ({ id: c.id, label: c.label })),
+        ].map((c) => (
+          <button
+            key={c.id}
+            onClick={() => setCatFilter(c.id)}
+            className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-widest ${
+              catFilter === c.id
+                ? "border-foreground bg-foreground text-background"
+                : "border-border text-foreground/70"
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -808,13 +817,13 @@ function ProductEditor({
                           }}
                         >
                           <option value="">Choose a size…</option>
-                          {PRESET_SIZES.filter(
-                            (s) => !p.sizes.some((ps) => ps.label === s),
-                          ).map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
+                          {PRESET_SIZES.filter((s) => !p.sizes.some((ps) => ps.label === s)).map(
+                            (s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ),
+                          )}
                         </select>
                       </div>
                       <div>
@@ -1405,7 +1414,9 @@ function MessagesAdmin() {
                     </button>
                   )}
                   <button
-                    onClick={() => confirm(`Delete message from "${m.name}"?`) && removeMessage(m.id)}
+                    onClick={() =>
+                      confirm(`Delete message from "${m.name}"?`) && removeMessage(m.id)
+                    }
                     className="rounded-full border border-destructive/30 px-3 py-1.5 text-destructive"
                   >
                     Delete
@@ -1417,6 +1428,580 @@ function MessagesAdmin() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+// ============================ Bundles admin =================================
+// Additive feature: manage product bundles (list + create/edit). Images upload
+// inline as data: URLs (validated jpg/png/webp, max 5MB) — same durable pattern
+// as products, never the local filesystem.
+const BUNDLE_IMG_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function BundlesAdmin() {
+  const { adminBundles, refreshAdminBundles, upsertBundle, removeBundle, reorderBundles } =
+    useBundles();
+  const price = usePrice();
+  const [editing, setEditing] = useState<Bundle | null>(null);
+
+  useEffect(() => {
+    refreshAdminBundles();
+  }, [refreshAdminBundles]);
+
+  const list = adminBundles ?? [];
+
+  const blank = (): Bundle => ({
+    id: globalThis.crypto?.randomUUID?.() ?? `bundle-${Date.now()}`,
+    name: "",
+    description: "",
+    image: "",
+    originalPrice: 0,
+    bundlePrice: 0,
+    status: "draft",
+    displayOrder: list.length,
+    createdAt: Date.now(),
+    products: [],
+  });
+
+  const move = (index: number, dir: -1 | 1) => {
+    const next = [...list];
+    const target = index + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    reorderBundles(next);
+  };
+
+  return (
+    <div className="space-y-6">
+      <header className="flex items-center justify-between">
+        <div>
+          <h1 className="font-serif text-3xl">Bundles</h1>
+          <p className="text-sm text-muted-foreground">
+            {list.length} bundle(s). Active bundles appear on the storefront.
+          </p>
+        </div>
+        <button
+          onClick={() => setEditing(blank())}
+          className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs uppercase tracking-[0.18em] text-background"
+        >
+          <Plus size={14} /> New bundle
+        </button>
+      </header>
+
+      {adminBundles === null ? (
+        <p className="py-12 text-center text-sm text-muted-foreground">Loading bundles…</p>
+      ) : list.length === 0 ? (
+        <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+          No bundles yet. Click “New bundle” to create your first one.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-md border border-border">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/60 text-left text-xs uppercase tracking-widest text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3">Bundle</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Products</th>
+                <th className="px-4 py-3">Price</th>
+                <th className="px-4 py-3">Order</th>
+                <th className="px-4 py-3">Created</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((b, i) => (
+                <tr key={b.id} className="border-t border-border">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      {b.image ? (
+                        <img
+                          src={b.image}
+                          alt={b.name}
+                          className="h-10 w-10 rounded object-cover bg-secondary"
+                        />
+                      ) : (
+                        <div className="h-10 w-10 rounded bg-cream" />
+                      )}
+                      <span className="font-medium">{b.name || "Untitled"}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[0.6rem] uppercase tracking-widest ${
+                        b.status === "active"
+                          ? "bg-foreground text-background"
+                          : "bg-secondary text-foreground/70"
+                      }`}
+                    >
+                      {b.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">{b.products.length}</td>
+                  <td className="px-4 py-3 font-serif">{price(b.bundlePrice)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => move(i, -1)}
+                        disabled={i === 0}
+                        className="rounded border border-border p-1 disabled:opacity-30"
+                        aria-label="Move up"
+                      >
+                        <ArrowUp size={14} />
+                      </button>
+                      <button
+                        onClick={() => move(i, 1)}
+                        disabled={i === list.length - 1}
+                        className="rounded border border-border p-1 disabled:opacity-30"
+                        aria-label="Move down"
+                      >
+                        <ArrowDown size={14} />
+                      </button>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {new Date(b.createdAt).toLocaleDateString()}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-2 text-xs">
+                      {/* added: toggle visibility (active ⇄ draft) directly from the list */}
+                      <button
+                        onClick={() =>
+                          upsertBundle({
+                            ...b,
+                            status: b.status === "active" ? "draft" : "active",
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"
+                        aria-label={b.status === "active" ? "Set to draft" : "Set active"}
+                      >
+                        {b.status === "active" ? <EyeOff size={12} /> : <Eye size={12} />}
+                        {b.status === "active" ? "Hide" : "Activate"}
+                      </button>
+                      <button
+                        onClick={() => setEditing(b)}
+                        className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"
+                      >
+                        <Pencil size={12} /> Edit
+                      </button>
+                      <button
+                        onClick={() =>
+                          confirm(`Delete ${b.name || "this bundle"}?`) && removeBundle(b.id)
+                        }
+                        className="rounded-full border border-destructive/30 px-3 py-1.5 text-destructive"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {editing && (
+        <BundleEditor
+          bundle={editing}
+          onClose={() => setEditing(null)}
+          onSave={(b) => {
+            upsertBundle(b);
+            setEditing(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function slugify(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "product"
+  );
+}
+
+function BundleEditor({
+  bundle,
+  onClose,
+  onSave,
+}: {
+  bundle: Bundle;
+  onClose: () => void;
+  onSave: (b: Bundle) => void;
+}) {
+  const { products, categories, upsertProduct } = useContent();
+  const price = usePrice();
+  const [b, setB] = useState<Bundle>(bundle);
+  const [query, setQuery] = useState("");
+  const [showNew, setShowNew] = useState(false);
+  // Inline new-product mini-form state.
+  const [np, setNp] = useState({
+    name: "",
+    price: 0,
+    category: categories[0]?.id ?? "skin",
+    image: "",
+  });
+
+  const set = <K extends keyof Bundle>(k: K, v: Bundle[K]) => setB((prev) => ({ ...prev, [k]: v }));
+
+  const onImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!BUNDLE_IMG_TYPES.includes(file.type)) {
+      toast.error("Image must be a JPG, PNG or WEBP file");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image must be 5MB or smaller");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => set("image", String(reader.result));
+    reader.readAsDataURL(file);
+  };
+
+  const onNewImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!BUNDLE_IMG_TYPES.includes(file.type)) {
+      toast.error("Image must be a JPG, PNG or WEBP file");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image must be 5MB or smaller");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setNp((d) => ({ ...d, image: String(reader.result) }));
+    reader.readAsDataURL(file);
+  };
+
+  const addToBundle = (item: BundleItem) =>
+    setB((prev) =>
+      prev.products.some((p) => p.productSlug === item.productSlug)
+        ? prev
+        : { ...prev, products: [...prev.products, item] },
+    );
+
+  const toggleProduct = (slug: string) => {
+    const existing = b.products.find((p) => p.productSlug === slug);
+    if (existing) {
+      set(
+        "products",
+        b.products.filter((p) => p.productSlug !== slug),
+      );
+      return;
+    }
+    const p = products.find((x) => x.slug === slug);
+    if (p) addToBundle({ productSlug: p.slug, name: p.name, image: p.image, price: p.price });
+  };
+
+  const createInlineProduct = () => {
+    if (!np.name.trim()) {
+      toast.error("Enter a product name");
+      return;
+    }
+    const slug = `${slugify(np.name)}-${Date.now().toString(36)}`;
+    const cat = categories.find((c) => c.id === np.category);
+    const product: Product = {
+      slug,
+      name: np.name.trim(),
+      category: np.category,
+      categoryLabel: cat?.label ?? "",
+      price: np.price,
+      image: np.image,
+      short: "",
+      description: "",
+      benefits: [],
+      ingredients: [],
+      howToUse: "",
+      suitableFor: "",
+      sizes: [],
+      inStock: true,
+    };
+    upsertProduct(product); // creates the product on the fly (provider + DB)
+    addToBundle({
+      productSlug: slug,
+      name: product.name,
+      image: product.image,
+      price: product.price,
+    });
+    setNp({ name: "", price: 0, category: categories[0]?.id ?? "skin", image: "" });
+    setShowNew(false);
+    toast.success(`${product.name} created and added`);
+  };
+
+  const filtered = products.filter(
+    (p) => !query || p.name.toLowerCase().includes(query.toLowerCase()),
+  );
+  const canSave = b.name.trim().length > 0;
+  const savings = b.originalPrice - b.bundlePrice;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
+      <div className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-background p-8 shadow-xl">
+        <button
+          onClick={onClose}
+          className="absolute right-4 top-4 rounded-full p-2 text-muted-foreground hover:bg-secondary"
+          aria-label="Close"
+        >
+          <X size={18} />
+        </button>
+        <h2 className="font-serif text-2xl">{bundle.name ? "Edit bundle" : "New bundle"}</h2>
+        <p className="text-xs text-muted-foreground">
+          Set the details, pick products, then save. Only “active” bundles show on the storefront.
+        </p>
+
+        <div className="mt-6 grid gap-5 md:grid-cols-[180px_1fr]">
+          <div>
+            <label className="eyebrow">Image</label>
+            <div className="mt-2 aspect-square w-full overflow-hidden rounded-md border border-border bg-cream flex items-center justify-center">
+              {b.image ? (
+                <img src={b.image} alt="preview" className="h-full w-full object-cover" />
+              ) : (
+                <span className="text-xs text-muted-foreground">No image</span>
+              )}
+            </div>
+            <label className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-border py-2 text-xs uppercase tracking-widest">
+              <Upload size={12} /> Upload
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={onImageChange}
+              />
+            </label>
+            <p className="mt-2 text-[0.65rem] text-muted-foreground">JPG, PNG or WEBP · max 5MB</p>
+          </div>
+
+          <div className="space-y-3">
+            <Field label="Name">
+              <input
+                className={inputCls}
+                value={b.name}
+                onChange={(e) => set("name", e.target.value)}
+              />
+            </Field>
+            <Field label="Description">
+              <textarea
+                className={`${inputCls} min-h-[80px]`}
+                value={b.description}
+                onChange={(e) => set("description", e.target.value)}
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Original price">
+                <input
+                  type="number"
+                  className={inputCls}
+                  value={b.originalPrice}
+                  onChange={(e) => set("originalPrice", Number(e.target.value))}
+                />
+              </Field>
+              <Field label="Bundle price">
+                <input
+                  type="number"
+                  className={inputCls}
+                  value={b.bundlePrice}
+                  onChange={(e) => set("bundlePrice", Number(e.target.value))}
+                />
+              </Field>
+            </div>
+            {savings > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Customers save {price(savings)} versus buying separately.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Status">
+                <select
+                  className={inputCls}
+                  value={b.status}
+                  onChange={(e) => set("status", e.target.value as Bundle["status"])}
+                >
+                  <option value="draft">Draft</option>
+                  <option value="active">Active</option>
+                </select>
+              </Field>
+              <Field label="Display order">
+                <input
+                  type="number"
+                  className={inputCls}
+                  value={b.displayOrder}
+                  onChange={(e) => set("displayOrder", Number(e.target.value))}
+                />
+              </Field>
+            </div>
+          </div>
+        </div>
+
+        {/* Product selector */}
+        <div className="mt-6">
+          <div className="flex items-center justify-between">
+            <label className="eyebrow">Products in this bundle ({b.products.length})</label>
+            <button
+              onClick={() => setShowNew((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs text-foreground/80 underline-offset-4 hover:underline"
+            >
+              <Plus size={12} /> Add new product
+            </button>
+          </div>
+
+          {b.products.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {b.products.map((p) => (
+                <span
+                  key={p.productSlug}
+                  className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-xs"
+                >
+                  {p.name}
+                  <button
+                    onClick={() => toggleProduct(p.productSlug)}
+                    className="text-muted-foreground hover:text-destructive"
+                    aria-label={`Remove ${p.name}`}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {showNew && (
+            <div className="mt-3 rounded-md border border-border bg-secondary/40 p-4">
+              <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+                New product
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Field label="Name">
+                  <input
+                    className={inputCls}
+                    value={np.name}
+                    onChange={(e) => setNp({ ...np, name: e.target.value })}
+                  />
+                </Field>
+                <Field label="Price">
+                  <input
+                    type="number"
+                    className={inputCls}
+                    value={np.price}
+                    onChange={(e) => setNp({ ...np, price: Number(e.target.value) })}
+                  />
+                </Field>
+                <Field label="Category">
+                  <select
+                    className={inputCls}
+                    value={np.category}
+                    onChange={(e) => setNp({ ...np, category: e.target.value })}
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Image">
+                  <label className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-border py-2 text-xs uppercase tracking-widest">
+                    <Upload size={12} /> {np.image ? "Change" : "Upload"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={onNewImageChange}
+                    />
+                  </label>
+                </Field>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  onClick={createInlineProduct}
+                  className="rounded-full bg-foreground px-4 py-1.5 text-xs uppercase tracking-widest text-background"
+                >
+                  Create &amp; add
+                </button>
+                <button
+                  onClick={() => setShowNew(false)}
+                  className="rounded-full border border-border px-4 py-1.5 text-xs uppercase tracking-widest"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="relative mt-3">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search all products"
+              className="w-full rounded-full border border-border bg-background py-2 pl-8 pr-4 text-sm"
+            />
+          </div>
+          <div className="mt-3 max-h-56 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+            {filtered.length === 0 ? (
+              <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+                No products found.
+              </p>
+            ) : (
+              filtered.map((p) => {
+                const selected = b.products.some((x) => x.productSlug === p.slug);
+                return (
+                  <button
+                    key={p.slug}
+                    onClick={() => toggleProduct(p.slug)}
+                    className={`flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm transition ${
+                      selected ? "bg-secondary" : "hover:bg-secondary/60"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      readOnly
+                      checked={selected}
+                      className="pointer-events-none"
+                    />
+                    {p.image ? (
+                      <img
+                        src={p.image}
+                        alt=""
+                        className="h-8 w-8 rounded object-cover bg-secondary"
+                      />
+                    ) : (
+                      <div className="h-8 w-8 rounded bg-cream" />
+                    )}
+                    <span className="flex-1">{p.name}</span>
+                    <span className="text-xs text-muted-foreground">{p.categoryLabel}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="mt-6 flex items-center gap-2">
+          <button
+            onClick={() => onSave(b)}
+            disabled={!canSave}
+            className="rounded-full bg-foreground px-6 py-2 text-xs uppercase tracking-widest text-background disabled:opacity-40"
+          >
+            Save bundle
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-full border border-border px-6 py-2 text-xs uppercase tracking-widest"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1469,6 +2054,7 @@ function HomepageSettings() {
     { id: "why", label: "Why Zeina" },
     { id: "cta", label: "CTA Strip" },
     { id: "sections", label: "Sections" },
+    { id: "bundle", label: "Bundle Section" }, // added: bundle section settings
   ] as const;
   const [sub, setSub] = useState<(typeof subTabs)[number]["id"]>("hero");
 
@@ -1500,6 +2086,46 @@ function HomepageSettings() {
       {sub === "why" && <WhyCardsSettings />}
       {sub === "cta" && <CtaSettings />}
       {sub === "sections" && <SectionToggleSettings />}
+      {sub === "bundle" && <BundleSectionSettings />}
+    </section>
+  );
+}
+
+// added: Feature 4 — homepage bundle section visibility toggle + editable title.
+// Both persist to the durable `site_settings` table (read on every SSR request).
+function BundleSectionSettings() {
+  const { showBundles, bundlesTitle, updateBundleSettings } = useBundles();
+
+  return (
+    <section className="space-y-5">
+      <div>
+        <h2 className="font-serif text-xl">Bundle section</h2>
+        <p className="text-sm text-muted-foreground">
+          Control the bundle block shown on the homepage. When hidden, it leaves no empty space.
+        </p>
+      </div>
+
+      <label className="flex items-center justify-between rounded-md border border-border bg-background px-4 py-3">
+        <span className="text-sm">Show bundles section on homepage</span>
+        <input
+          type="checkbox"
+          checked={showBundles}
+          onChange={(e) => updateBundleSettings({ showBundles: e.target.checked })}
+          className="h-4 w-4"
+        />
+      </label>
+
+      <Field label="Bundle section title">
+        <input
+          className={inputCls}
+          value={bundlesTitle}
+          onChange={(e) => updateBundleSettings({ bundlesTitle: e.target.value })}
+          placeholder="Shop Our Bundles"
+        />
+      </Field>
+      <p className="text-xs text-muted-foreground">
+        The homepage shows your first active bundle here, with a link to the full bundles page.
+      </p>
     </section>
   );
 }
@@ -1599,10 +2225,18 @@ function HeroSlideRow({
         </div>
         <div className="space-y-3">
           <Field label="Eyebrow">
-            <input className={inputCls} value={slide.eyebrow} onChange={(e) => set("eyebrow", e.target.value)} />
+            <input
+              className={inputCls}
+              value={slide.eyebrow}
+              onChange={(e) => set("eyebrow", e.target.value)}
+            />
           </Field>
           <Field label="Title">
-            <input className={inputCls} value={slide.title} onChange={(e) => set("title", e.target.value)} />
+            <input
+              className={inputCls}
+              value={slide.title}
+              onChange={(e) => set("title", e.target.value)}
+            />
           </Field>
           <Field label="Subtitle">
             <textarea
@@ -1613,10 +2247,18 @@ function HeroSlideRow({
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Primary button text">
-              <input className={inputCls} value={slide.ctaLabel} onChange={(e) => set("ctaLabel", e.target.value)} />
+              <input
+                className={inputCls}
+                value={slide.ctaLabel}
+                onChange={(e) => set("ctaLabel", e.target.value)}
+              />
             </Field>
             <Field label="Primary button link">
-              <input className={inputCls} value={slide.ctaLink} onChange={(e) => set("ctaLink", e.target.value)} />
+              <input
+                className={inputCls}
+                value={slide.ctaLink}
+                onChange={(e) => set("ctaLink", e.target.value)}
+              />
             </Field>
             <Field label="Secondary button text">
               <input
@@ -1644,7 +2286,12 @@ function WhyCardsSettings() {
   const cards = content.whyCards;
 
   const addCard = () =>
-    upsertWhyCard({ id: `why-${Date.now()}`, icon: WHY_ICON_NAMES[0], title: "New reason", text: "" });
+    upsertWhyCard({
+      id: `why-${Date.now()}`,
+      icon: WHY_ICON_NAMES[0],
+      title: "New reason",
+      text: "",
+    });
 
   return (
     <div className="space-y-5">
@@ -1720,7 +2367,11 @@ function CtaSettings() {
   return (
     <div className="max-w-2xl space-y-3">
       <Field label="Heading">
-        <input className={inputCls} value={cta.heading} onChange={(e) => updateCta({ heading: e.target.value })} />
+        <input
+          className={inputCls}
+          value={cta.heading}
+          onChange={(e) => updateCta({ heading: e.target.value })}
+        />
       </Field>
       <Field label="Text">
         <textarea

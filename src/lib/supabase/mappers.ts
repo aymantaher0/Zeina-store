@@ -4,13 +4,9 @@
 import { publicImageUrl } from "./server";
 import type { Product, ProductSize, CategoryInfo, Review } from "../products";
 import type { Article } from "../content";
-import type {
-  HomepageContent,
-  HeroSlide,
-  WhyCard,
-  CtaContent,
-  SectionToggles,
-} from "../homepage";
+import type { HomepageContent, HeroSlide, WhyCard, CtaContent, SectionToggles } from "../homepage";
+// added: bundle types for mapBundle (type-only import — erased at build time)
+import type { Bundle, BundleItem, BundleStatus } from "../bundles.types";
 
 type Row = Record<string, unknown>;
 
@@ -118,11 +114,38 @@ export function mapSections(row: Row | null): SectionToggles {
   };
 }
 
-export function buildHomepage(
-  hero: Row[],
-  why: Row[],
-  settings: Row | null,
-): HomepageContent {
+// added: map a bundle row (+ its joined bundle_products and the product rows
+// they reference) into the app Bundle domain type. Image paths resolve to
+// browser-loadable URLs exactly like products do.
+export function mapBundle(row: Row, links: Row[], products: Row[]): Bundle {
+  const bySlug = new Map(products.map((p) => [str(p.slug), p]));
+  const status: BundleStatus = str(row.status) === "active" ? "active" : "draft";
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    description: str(row.description),
+    image: publicImageUrl(str(row.image)),
+    originalPrice: num(row.original_price),
+    bundlePrice: num(row.bundle_price),
+    status,
+    displayOrder: num(row.display_order),
+    createdAt: row.created_at ? Date.parse(str(row.created_at)) : Date.now(),
+    products: links
+      .filter((l) => str(l.bundle_id) === str(row.id))
+      .sort((a, b) => num(a.sort_order) - num(b.sort_order))
+      .map<BundleItem>((l) => {
+        const p = bySlug.get(str(l.product_slug));
+        return {
+          productSlug: str(l.product_slug),
+          name: str(p?.name),
+          image: publicImageUrl(str(p?.image)),
+          price: num(p?.price),
+        };
+      }),
+  };
+}
+
+export function buildHomepage(hero: Row[], why: Row[], settings: Row | null): HomepageContent {
   return {
     heroSlides: hero.map(mapHeroSlide),
     whyCards: why.map(mapWhyCard),

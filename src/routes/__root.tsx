@@ -16,11 +16,15 @@ import { CurrencyProvider } from "@/lib/currency";
 import { ContentProvider } from "@/lib/content";
 import { HomepageProvider } from "@/lib/homepage";
 import { SiteSettingsProvider } from "@/lib/site-settings";
+import { BundlesProvider } from "@/lib/bundles"; // added: bundles feature
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { WhatsAppButton } from "@/components/site/WhatsAppButton";
 import { Toaster } from "@/components/ui/sonner";
 import { getCatalog, getHomepage } from "@/lib/api/catalog.functions";
+// added: bundles + durable site settings, read on every SSR request
+import { getActiveBundles } from "@/lib/api/bundles.functions";
+import { getPublicSettings } from "@/lib/api/settings.functions";
 
 function NotFoundComponent() {
   return (
@@ -84,8 +88,15 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   loader: async () => {
-    const [catalog, homepage] = await Promise.all([getCatalog(), getHomepage()]);
-    return { catalog, homepage };
+    // added: also load active bundles + durable settings (bundle section
+    // visibility/title + persisted site config) so they're fresh on every SSR.
+    const [catalog, homepage, bundles, settings] = await Promise.all([
+      getCatalog(),
+      getHomepage(),
+      getActiveBundles(),
+      getPublicSettings(),
+    ]);
+    return { catalog, homepage, bundles, settings };
   },
   head: () => ({
     meta: [
@@ -148,26 +159,37 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const { catalog, homepage } = Route.useLoaderData();
+  // added: bundles + settings from the loader
+  const { catalog, homepage, bundles, settings } = Route.useLoaderData();
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SiteSettingsProvider>
+      {/* added: seed site settings from the DB (was localStorage-only) */}
+      <SiteSettingsProvider initial={settings.siteConfig}>
         <ContentProvider initial={catalog}>
           <HomepageProvider initial={homepage}>
-            <CurrencyProvider>
-              <CartProvider>
-              <div className="flex min-h-screen flex-col">
-                <Header />
-                <main className="flex-1">
-                  <Outlet />
-                </main>
-                <Footer />
-                <WhatsAppButton />
-                <Toaster richColors position="top-center" />
-              </div>
-              </CartProvider>
-            </CurrencyProvider>
+            {/* added: bundles provider (active bundles + section config) */}
+            <BundlesProvider
+              initial={{
+                bundles,
+                showBundles: settings.showBundles,
+                bundlesTitle: settings.bundlesTitle,
+              }}
+            >
+              <CurrencyProvider>
+                <CartProvider>
+                  <div className="flex min-h-screen flex-col">
+                    <Header />
+                    <main className="flex-1">
+                      <Outlet />
+                    </main>
+                    <Footer />
+                    <WhatsAppButton />
+                    <Toaster richColors position="top-center" />
+                  </div>
+                </CartProvider>
+              </CurrencyProvider>
+            </BundlesProvider>
           </HomepageProvider>
         </ContentProvider>
       </SiteSettingsProvider>

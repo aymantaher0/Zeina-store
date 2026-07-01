@@ -438,3 +438,47 @@ values
    'Place an order and pay on delivery, or message us on WhatsApp for personalised advice.',
    'Order Now', '/shop', 'Contact Us', '/contact', true,
    '{"bestSellers":true,"categories":true,"whyZeina":true,"articles":true,"reviews":true,"cta":true}'::jsonb);
+
+-- ============================================================================
+-- Bundles feature (ADDITIVE) — see migration 20260608000001_bundles.sql for the
+-- full rationale. `bundle_products` joins on products(slug) because this schema
+-- has no integer product id. Admin images are stored inline (data: URLs) and
+-- `site_settings` holds durable site-wide config. RLS on, no policies.
+-- ============================================================================
+create table if not exists public.bundles (
+  id             uuid primary key default gen_random_uuid(),
+  name           text not null default '',
+  description    text not null default '',
+  image          text not null default '',
+  original_price numeric not null default 0,
+  bundle_price   numeric not null default 0,
+  status         text not null default 'draft' check (status in ('active','draft')),
+  display_order  int not null default 0,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+create index if not exists bundles_status_order_idx on public.bundles (status, display_order);
+
+create table if not exists public.bundle_products (
+  id           uuid primary key default gen_random_uuid(),
+  bundle_id    uuid not null references public.bundles (id) on delete cascade,
+  product_slug text not null references public.products (slug) on update cascade on delete cascade,
+  sort_order   int  not null default 0
+);
+create index if not exists bundle_products_bundle_idx on public.bundle_products (bundle_id);
+create index if not exists bundle_products_product_idx on public.bundle_products (product_slug);
+
+create table if not exists public.site_settings (
+  key        text primary key,
+  value      text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+insert into public.site_settings (key, value) values
+  ('show_bundles_section', 'true'),
+  ('bundles_section_title', 'Shop Our Bundles')
+on conflict (key) do nothing;
+
+alter table public.bundles         enable row level security;
+alter table public.bundle_products enable row level security;
+alter table public.site_settings   enable row level security;
